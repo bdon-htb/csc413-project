@@ -1,0 +1,29 @@
+from dataclasses import dataclass, field
+import numpy as np
+
+WALL = 0
+FLOOR = 1
+
+@dataclass
+class Dungeon:
+    """
+    Represents a dungeon as a 2D NumPy array of integer tile IDs.
+
+    Tiles are either WALL (0) or FLOOR (1).
+    Grid shape is (height, width), indexed as grid[y, x].
+    """
+    grid: np.ndarray
+    metadata: dict = field(default_factory=dict)
+
+    @property
+    def width(self) -> int:
+        return self.grid.shape[1]
+
+    @property
+    def height(self) -> int:
+        return self.grid.shape[0]
+
+
+def print_dungeon(dungeon: Dungeon):
+    for row in dungeon.grid:
+        print("".join("." if tile == FLOOR else "#" for tile in row))
