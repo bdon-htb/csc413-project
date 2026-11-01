@@ -17,7 +17,9 @@ from dataclasses import dataclass
 import numpy as np
 
 from dungeon import FLOOR, WALL, Dungeon, print_dungeon
+import dataset_schema as schema
 
+ALGORITHM_NAME = "basic_bsp"
 MINIMUM_PARTITION_SIZE = 8
 MINIMUM_ROOM_SIZE = 4
 
@@ -198,9 +200,19 @@ def validate_parameters(
         )
 
 
+def count_rooms(node: BSPNode) -> int:
+    if node.is_leaf:
+        return 1 if node.room is not None else 0
+
+    assert node.left_child is not None
+    assert node.right_child is not None
+
+    return count_rooms(node.left_child) + count_rooms(node.right_child)
+
+
 def basic_bsp(
         width: int, height: int, 
-        seed: int | None = None, 
+        seed: int, 
         min_partition_size: int = MINIMUM_PARTITION_SIZE, 
         min_room_size: int = MINIMUM_ROOM_SIZE
 ) -> Dungeon:
@@ -222,7 +234,16 @@ def basic_bsp(
     assert np.all(grid[:, 0] == WALL)    # Left
     assert np.all(grid[:, -1] == WALL)   # Right
 
-    return Dungeon(grid=grid)
+    metadata = {
+        schema.ALGORITHM: ALGORITHM_NAME,
+        schema.SEED: seed,
+        schema.WIDTH: width,
+        schema.HEIGHT: height,
+        schema.ROOM_COUNT: count_rooms(root),
+        schema.FLOOR_RATIO: float(np.mean(grid == FLOOR))
+    }
+
+    return Dungeon(grid=grid, metadata=metadata)
 
 
 if __name__ == "__main__":
