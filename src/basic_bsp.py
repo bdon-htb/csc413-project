@@ -8,15 +8,12 @@ them with corridors.
 Algorithm reference:
 https://roguebasin.com/index.php/Basic_BSP_Dungeon_generation
 
-AI disclosure:
-ChatGPT (OpenAI) was used for background research, locating relevant
-resources, explaining concepts, and assisting with debugging.
 """
 
 from dataclasses import dataclass
 import numpy as np
 
-from dungeon import FLOOR, WALL, Dungeon, Room, print_dungeon
+from dungeon import FLOOR, WALL, Dungeon, Room
 import dataset_schema as schema
 
 ALGORITHM_NAME = "basic_bsp"
@@ -46,11 +43,13 @@ def can_split(node: BSPNode, min_partition_size: int, horizontal: bool) -> bool:
     else:
         return node.width >= 2 * min_partition_size
 
+
 def room_capacity(width: int, height: int, min_partition_size: int) -> int:
     return (
         (width // min_partition_size) *
         (height // min_partition_size)
     )
+
 
 def get_valid_splits(
     node: BSPNode,
@@ -91,20 +90,25 @@ def get_valid_splits(
 
     return valid_splits
 
+
 def horizontal_split(node: BSPNode, split_y: int):
     node.left_child = BSPNode(node.x, node.y, node.width, split_y)
     node.right_child = BSPNode(node.x, node.y + split_y, node.width, node.height - split_y)
+
 
 def vertical_split(node: BSPNode, split_x: int):
     node.left_child = BSPNode(node.x, node.y, split_x, node.height)
     node.right_child = BSPNode(node.x + split_x, node.y, node.width - split_x, node.height)
 
+
 def get_splittable_nodes(nodes: list[BSPNode], min_partition_size: int) -> list[BSPNode]:
     return [n for n in nodes if can_split(n, min_partition_size, True) or can_split(n, min_partition_size, False)]
+
 
 def randomly_select(nodes: list[BSPNode], rng: np.random.Generator) -> BSPNode:
     assert nodes
     return nodes[rng.integers(len(nodes))]
+
 
 def random_split(node: BSPNode, rng: np.random.Generator, required_capacity: int, min_partition_size: int):
     valid_splits = get_valid_splits(
@@ -152,8 +156,10 @@ def partition_grid(root: BSPNode, rng: np.random.Generator, target_room_count: i
         leaves.append(node.left_child)
         leaves.append(node.right_child)
 
+
 def fill_grid(x: int, y: int, width: int, height: int, grid: np.ndarray, value: int = FLOOR):
     grid[y:y + height, x:x + width] = value
+
 
 def carve_rooms(node: BSPNode, grid: np.ndarray, rng: np.random.Generator, min_room_size: int = MINIMUM_ROOM_SIZE):
     if node.is_leaf:
@@ -261,6 +267,7 @@ def count_rooms(node: BSPNode) -> int:
 
     return count_rooms(node.left_child) + count_rooms(node.right_child)
 
+
 def basic_bsp(
         width: int,
         height: int, 
@@ -300,8 +307,3 @@ def basic_bsp(
     }
 
     return Dungeon(grid=grid, metadata=metadata)
-
-
-if __name__ == "__main__":
-    dungeon = basic_bsp(40, 30, 42, 4)
-    print_dungeon(dungeon)

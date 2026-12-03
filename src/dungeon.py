@@ -15,6 +15,12 @@ class Dungeon:
     grid: np.ndarray
     metadata: dict = field(default_factory=dict)
 
+    def __str__(self) -> str:
+        return "\n".join(
+            "".join("." if tile == FLOOR else "#" for tile in row)
+            for row in self.grid
+        )
+
     @property
     def width(self) -> int:
         return self.grid.shape[1]
@@ -22,6 +28,7 @@ class Dungeon:
     @property
     def height(self) -> int:
         return self.grid.shape[0]
+
 
 @dataclass
 class Room:
@@ -39,8 +46,3 @@ class Room:
             self.x + self.width // 2,
             self.y + self.height // 2
         )
-
-
-def print_dungeon(dungeon: Dungeon):
-    for row in dungeon.grid:
-        print("".join("." if tile == FLOOR else "#" for tile in row))

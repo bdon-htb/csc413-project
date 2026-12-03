@@ -1,9 +1,3 @@
-"""
-AI disclosure:
-ChatGPT (OpenAI) was used for background research, locating relevant
-resources, explaining concepts, and assisting with debugging.
-"""
-
 import argparse
 import csv
 from pathlib import Path
@@ -13,13 +7,12 @@ import numpy as np
 import dataset_schema as schema
 from basic_bsp import basic_bsp, room_capacity, MINIMUM_ROOM_SIZE
 from description import create_description
+from cfg import DEFAULT_DATA_PATH
 
 
 GENERATORS = {
     "basic_bsp": basic_bsp,
 }
-
-DEFAULT_DATA_PATH = Path("data")
 
 
 def generate_dataset(

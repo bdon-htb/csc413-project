@@ -1,9 +1,3 @@
-"""
-AI disclosure:
-ChatGPT (OpenAI) was used for background research, locating relevant
-resources, explaining concepts, and assisting with debugging.
-"""
-
 from dungeon import Dungeon
 import dungeon_analysis as da
 
