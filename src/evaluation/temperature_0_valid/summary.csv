@@ -1,0 +1,2 @@
+samples,connectivity_rate,boundary_validity_rate,room_count_mae,mean_feature_accuracy,exact_match_rate,diversity,conditional_diversity,room_count_accuracy,floor_coverage_accuracy,room_size_accuracy,aspect_ratio_accuracy,room_size_variation_accuracy,split,temperature,seed,duration,dataset,shuffled_conditioning
+96,0.9479166666666666,1.0,0.40625,0.6906249999999998,0.2604166666666667,0.46875,0.3743589743589744,0.6354166666666666,0.7395833333333334,0.7708333333333334,0.6145833333333334,0.7397260273972602,valid,0.0,42,70.51776219997555,data_expanded,False

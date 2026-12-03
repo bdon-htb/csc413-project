@@ -222,16 +222,12 @@ __marimo__/
 .vscode/
 
 # Generated datasets
-src/data/
-src/data_additional/
-src/data_expanded/
+/src/data/
+/src/data_additional/
+/src/data_expanded/
 
-src/evaluation/
+# Intermediate training weights (retain loss CSVs)
+/src/checkpoints/**/*.pt
+/src/checkpoints/**/*.pth
 
-src/checkpoints/
-
-src/figures
-
-proposal_visualizer/
-
-src/test*.py
+# Track src/pretrained/, evaluation outputs, figures, and test scripts.

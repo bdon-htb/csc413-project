@@ -2,7 +2,7 @@ import random
 from pathlib import Path
 
 import gradio as gr
-import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 import numpy as np
 import torch
 from tokenizers import Tokenizer
@@ -14,17 +14,18 @@ import dungeon_analysis as da
 
 from basic_bsp import basic_bsp
 
-DATA_PATH = Path("data_expanded")
-CHECKPOINT_PATH = Path("checkpoints/expanded_extended/best.pt")
+PRETRAINED_PATH = Path(__file__).resolve().parent / "pretrained"
+CHECKPOINT_PATH = PRETRAINED_PATH / "model.pt"
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-tokenizer = Tokenizer.from_file(str(DATA_PATH / "tokenizer.json"))
+tokenizer = Tokenizer.from_file(str(PRETRAINED_PATH / "tokenizer.json"))
 model = load_model(CHECKPOINT_PATH, device)
 
 
 def visualize_dungeon(dungeon):
-    fig, ax = plt.subplots(figsize=(5, 5))
+    fig = Figure(figsize=(5, 5))
+    ax = fig.subplots()
 
     ax.imshow(
         dungeon.grid,
@@ -63,6 +64,23 @@ def visualize_dungeon(dungeon):
 
 
 def generate(description, temperature, seed, randomize_seed):
+    description = ", ".join(part.strip().lower() for part in description.split(","))
+    features = description.split(", ")
+    choices = [
+        ("1 room", "2 rooms", "3 rooms", "4 rooms"),
+        ("low floor coverage", "moderate floor coverage", "high floor coverage"),
+        ("small rooms", "medium rooms", "large rooms"),
+        ("square rooms", "moderately elongated rooms", "elongated rooms"),
+        ("uniform room sizes", "varied room sizes"),
+    ]
+    if (len(features) not in (4, 5)
+            or any(feature not in allowed for feature, allowed in zip(features, choices))
+            or len(features) != (4 if features[0] == "1 room" else 5)):
+        raise gr.Error(
+            "Use the structured format shown in the example, or click Random Description. "
+            "Include size variation only when requesting multiple rooms."
+        )
+
     if randomize_seed:
         seed = random.randint(0, 2**32 - 1)
 
@@ -174,4 +192,4 @@ with gr.Blocks() as demo:
 
 
 if __name__ == "__main__":
-    demo.launch()
+    demo.launch(show_error=True)

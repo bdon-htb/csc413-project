@@ -4,7 +4,6 @@ from pathlib import Path
 import torch
 from tokenizers import Tokenizer
 
-from cfg import DEFAULT_DATA_PATH
 from model import DungeonTransformer
 from dungeon import Dungeon
 
@@ -29,6 +28,7 @@ def load_model(
     checkpoint = torch.load(
         checkpoint_path,
         map_location=device,
+        weights_only=True,
     )
 
     model = DungeonTransformer(
@@ -121,12 +121,13 @@ def generate_dungeon(
 
 
 def main():
+    pretrained_path = Path(__file__).resolve().parent / "pretrained"
     parser = argparse.ArgumentParser()
 
     parser.add_argument(
         "--checkpoint",
         type=Path,
-        default=Path("checkpoints/baseline/best.pt"),
+        default=pretrained_path / "model.pt",
     )
 
     parser.add_argument(
@@ -135,6 +136,7 @@ def main():
         required=True,
     )
 
+    parser.add_argument("--tokenizer", type=Path, default=pretrained_path / "tokenizer.json")
     parser.add_argument("--size", type=int, default=16)
     parser.add_argument("--temperature", type=float, default=1.0)
     parser.add_argument("--seed", type=int, default=42)
@@ -148,7 +150,7 @@ def main():
     )
 
     tokenizer = Tokenizer.from_file(
-        str(DEFAULT_DATA_PATH / "tokenizer.json")
+        str(args.tokenizer)
     )
 
     model = load_model(args.checkpoint, device)
