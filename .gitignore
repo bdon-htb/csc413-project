@@ -222,5 +222,6 @@ __marimo__/
 .vscode/
 
 src/data/
+src/checkpoints/
 proposal_visualizer/
 src/test*.py
