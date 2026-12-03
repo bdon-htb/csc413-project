@@ -16,27 +16,13 @@ resources, explaining concepts, and assisting with debugging.
 from dataclasses import dataclass
 import numpy as np
 
-from dungeon import FLOOR, WALL, Dungeon, print_dungeon
+from dungeon import FLOOR, WALL, Dungeon, Room, print_dungeon
 import dataset_schema as schema
 
 ALGORITHM_NAME = "basic_bsp"
 MINIMUM_ROOM_SIZE = 4
 VERTICAL = 0
 HORIZONTAL = 1
-
-@dataclass
-class Room:
-    x: int
-    y: int
-    width: int
-    height: int
-
-    @property
-    def center(self) -> tuple[int, int]:
-        return (
-            self.x + self.width // 2,
-            self.y + self.height // 2
-        )
 
 @dataclass
 class BSPNode:

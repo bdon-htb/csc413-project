@@ -1,3 +1,9 @@
+"""
+AI disclosure:
+ChatGPT (OpenAI) was used for background research, locating relevant
+resources, explaining concepts, and assisting with debugging.
+"""
+
 import argparse
 import csv
 from pathlib import Path
@@ -6,6 +12,7 @@ import numpy as np
 
 import dataset_schema as schema
 from basic_bsp import basic_bsp, room_capacity, MINIMUM_ROOM_SIZE
+from description import create_description
 
 
 GENERATORS = {
@@ -75,6 +82,8 @@ def generate_dataset(
             dungeon.metadata[schema.MAP_FILE_PATH] = (
                 Path("maps") / filename
             ).as_posix()
+
+            dungeon.metadata[schema.DESCRIPTION] = create_description(dungeon)
 
             writer.writerow(dungeon.metadata)
 

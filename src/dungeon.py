@@ -23,6 +23,23 @@ class Dungeon:
     def height(self) -> int:
         return self.grid.shape[0]
 
+@dataclass
+class Room:
+    """
+    An abstract representation of a room within a dungeon.
+    """
+    x: int
+    y: int
+    width: int
+    height: int
+
+    @property
+    def center(self) -> tuple[int, int]:
+        return (
+            self.x + self.width // 2,
+            self.y + self.height // 2
+        )
+
 
 def print_dungeon(dungeon: Dungeon):
     for row in dungeon.grid:
