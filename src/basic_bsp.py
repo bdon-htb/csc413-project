@@ -20,8 +20,9 @@ from dungeon import FLOOR, WALL, Dungeon, print_dungeon
 import dataset_schema as schema
 
 ALGORITHM_NAME = "basic_bsp"
-MINIMUM_PARTITION_SIZE = 8
 MINIMUM_ROOM_SIZE = 4
+VERTICAL = 0
+HORIZONTAL = 1
 
 @dataclass
 class Room:
@@ -53,64 +54,120 @@ class BSPNode:
         return self.left_child is None and self.right_child is None
 
 
-def horizontal_split(node: BSPNode, rng: np.random.Generator, min_partition_size: int) -> bool:
-    if node.height >= 2 * min_partition_size:
-
-        split = rng.integers(min_partition_size, (node.height - min_partition_size) + 1)
-
-        node.left_child = BSPNode(node.x, node.y, node.width, split)
-        node.right_child = BSPNode(node.x, node.y + split, node.width, node.height - split)
-
-        return True
-    return False
-
-
-def vertical_split(node: BSPNode, rng: np.random.Generator, min_partition_size: int) -> bool:
-    if node.width >= 2 * min_partition_size:
-
-        split = rng.integers(min_partition_size, (node.width - min_partition_size) + 1)
-
-        node.left_child = BSPNode(node.x, node.y, split, node.height)
-        node.right_child = BSPNode(node.x + split, node.y, node.width - split, node.height)
-
-        return True
-    return False
-
-
-def partition_grid(node: BSPNode, rng: np.random.Generator, min_partition_size: int):
-    axis = rng.integers(0, 2)
-
-    if axis == 0:
-        # Try horizontal split first.
-        if horizontal_split(node, rng, min_partition_size):
-            assert(node.left_child is not None and node.right_child is not None)
-
-            partition_grid(node.left_child, rng, min_partition_size)
-            partition_grid(node.right_child, rng, min_partition_size)
-            
-        elif vertical_split(node, rng, min_partition_size):
-            assert(node.left_child is not None and node.right_child is not None)
-
-            partition_grid(node.left_child, rng, min_partition_size)
-            partition_grid(node.right_child, rng, min_partition_size)
+def can_split(node: BSPNode, min_partition_size: int, horizontal: bool) -> bool:
+    if horizontal:
+        return node.height >= 2 * min_partition_size
     else:
-        # Try vertical split first.
-        if vertical_split(node, rng, min_partition_size):
-            assert(node.left_child is not None and node.right_child is not None)
+        return node.width >= 2 * min_partition_size
 
-            partition_grid(node.left_child, rng, min_partition_size)
-            partition_grid(node.right_child, rng, min_partition_size)
+def room_capacity(width: int, height: int, min_partition_size: int) -> int:
+    return (
+        (width // min_partition_size) *
+        (height // min_partition_size)
+    )
 
-        elif horizontal_split(node, rng, min_partition_size):
-            assert(node.left_child is not None and node.right_child is not None)
+def get_valid_splits(
+    node: BSPNode,
+    required_capacity: int,
+    min_partition_size: int
+) -> list[tuple[int, int]]:
+    valid_splits = []
 
-            partition_grid(node.left_child, rng, min_partition_size)
-            partition_grid(node.right_child, rng, min_partition_size)
+    # Check horizontal splits.
+    for i in range(min_partition_size,
+                   node.height - min_partition_size + 1):
 
+        left_capacity = room_capacity(
+            node.width, i, min_partition_size
+        )
+
+        right_capacity = room_capacity(
+            node.width, node.height - i, min_partition_size
+        )
+
+        if left_capacity + right_capacity >= required_capacity:
+            valid_splits.append((HORIZONTAL, i))
+
+    # Check vertical splits.
+    for i in range(min_partition_size,
+                   node.width - min_partition_size + 1):
+
+        left_capacity = room_capacity(
+            i, node.height, min_partition_size
+        )
+
+        right_capacity = room_capacity(
+            node.width - i, node.height, min_partition_size
+        )
+
+        if left_capacity + right_capacity >= required_capacity:
+            valid_splits.append((VERTICAL, i))
+
+    return valid_splits
+
+def horizontal_split(node: BSPNode, split_y: int):
+    node.left_child = BSPNode(node.x, node.y, node.width, split_y)
+    node.right_child = BSPNode(node.x, node.y + split_y, node.width, node.height - split_y)
+
+def vertical_split(node: BSPNode, split_x: int):
+    node.left_child = BSPNode(node.x, node.y, split_x, node.height)
+    node.right_child = BSPNode(node.x + split_x, node.y, node.width - split_x, node.height)
+
+def get_splittable_nodes(nodes: list[BSPNode], min_partition_size: int) -> list[BSPNode]:
+    return [n for n in nodes if can_split(n, min_partition_size, True) or can_split(n, min_partition_size, False)]
+
+def randomly_select(nodes: list[BSPNode], rng: np.random.Generator) -> BSPNode:
+    assert nodes
+    return nodes[rng.integers(len(nodes))]
+
+def random_split(node: BSPNode, rng: np.random.Generator, required_capacity: int, min_partition_size: int):
+    valid_splits = get_valid_splits(
+        node, required_capacity, min_partition_size
+    )
+
+    assert valid_splits
+
+    axis, position = valid_splits[rng.integers(len(valid_splits))]
+
+    if axis == VERTICAL:
+        vertical_split(node, position)
+    else:
+        horizontal_split(node, position)
+
+
+def partition_grid(root: BSPNode, rng: np.random.Generator, target_room_count: int, min_partition_size: int):
+    leaves = [root]
+
+    while len(leaves) < target_room_count:
+        candidates = get_splittable_nodes(leaves, min_partition_size)
+
+        if not candidates:
+            raise ValueError("Cannot reach target room count")
+        
+        node = randomly_select(candidates, rng)
+
+        total_capacity = sum(room_capacity(n.width, n.height, min_partition_size)
+                             for n in leaves
+        )
+
+        node_capacity = room_capacity(
+            node.width, node.height, min_partition_size
+        )
+
+        other_capacity = total_capacity - node_capacity
+
+        required_capacity = max(2, target_room_count - other_capacity)
+
+        random_split(node, rng, required_capacity, min_partition_size)
+
+        assert node.left_child is not None and node.right_child is not None
+
+        leaves.remove(node)
+        leaves.append(node.left_child)
+        leaves.append(node.right_child)
 
 def fill_grid(x: int, y: int, width: int, height: int, grid: np.ndarray, value: int = FLOOR):
     grid[y:y + height, x:x + width] = value
-
 
 def carve_rooms(node: BSPNode, grid: np.ndarray, rng: np.random.Generator, min_room_size: int = MINIMUM_ROOM_SIZE):
     if node.is_leaf:
@@ -158,7 +215,7 @@ def get_room(node: BSPNode, rng: np.random.Generator) -> Room:
     return get_room(child, rng)
 
 
-def connect_rooms(node: BSPNode, grid: np.ndarray, rng: np.random.Generator) -> None:
+def connect_rooms(node: BSPNode, grid: np.ndarray, rng: np.random.Generator):
     if node.is_leaf:
         return
 
@@ -180,9 +237,10 @@ def connect_rooms(node: BSPNode, grid: np.ndarray, rng: np.random.Generator) -> 
 def validate_parameters(
     width: int,
     height: int,
+    target_room_count: int,
     min_partition_size: int,
     min_room_size: int
-) -> None:
+):
     if width <= 0 or height <= 0:
         raise ValueError("Dungeon dimensions must be positive.")
 
@@ -199,6 +257,14 @@ def validate_parameters(
             "Dungeon dimensions are too small to accommodate a room."
         )
 
+    if target_room_count <= 0:
+        raise ValueError("Target room count must be positive.")
+
+    if target_room_count > room_capacity(width, height, min_partition_size):
+        raise ValueError(
+            "Target room count exceeds the maximum number of possible rooms."
+        )
+
 
 def count_rooms(node: BSPNode) -> int:
     if node.is_leaf:
@@ -209,15 +275,18 @@ def count_rooms(node: BSPNode) -> int:
 
     return count_rooms(node.left_child) + count_rooms(node.right_child)
 
-
 def basic_bsp(
-        width: int, height: int, 
+        width: int,
+        height: int, 
         seed: int, 
-        min_partition_size: int = MINIMUM_PARTITION_SIZE, 
+        target_room_count: int,
         min_room_size: int = MINIMUM_ROOM_SIZE
 ) -> Dungeon:
 
-    validate_parameters(width, height, min_partition_size, min_room_size)
+    # Each room requires at least one tile of padding on each side.
+    min_partition_size = min_room_size + 2
+
+    validate_parameters(width, height, target_room_count, min_partition_size, min_room_size)
 
     rng = np.random.default_rng(seed)
 
@@ -225,8 +294,9 @@ def basic_bsp(
 
     root = BSPNode(0, 0, width, height)
 
-    partition_grid(root, rng, min_partition_size)
+    partition_grid(root, rng, target_room_count, min_partition_size)
     carve_rooms(root, grid, rng, min_room_size)
+    assert count_rooms(root) == target_room_count
     connect_rooms(root, grid, rng)
 
     assert np.all(grid[0, :] == WALL)    # Top
@@ -247,5 +317,5 @@ def basic_bsp(
 
 
 if __name__ == "__main__":
-    dungeon = basic_bsp(40, 30, seed=42)
+    dungeon = basic_bsp(40, 30, 42, 4)
     print_dungeon(dungeon)
