@@ -22,7 +22,6 @@ from dungeon_tokenizer import (
 
 from cfg import (
     DEFAULT_DATA_PATH,
-    DEFAULT_SPLITS_PATH,
     MAX_SEQUENCE_LENGTH,
 )
 
@@ -145,8 +144,12 @@ def main():
     parser.add_argument("--dropout", type=float, default=0.1)
     parser.add_argument("--output", type=Path, default=Path("checkpoints"))
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--data", type=Path, default=DEFAULT_DATA_PATH,)
 
     args = parser.parse_args()
+
+    data_path = args.data
+    splits_path = data_path / "splits"
 
     torch.manual_seed(args.seed)
 
@@ -159,21 +162,21 @@ def main():
 
     # Load tokenizer.
     tokenizer = Tokenizer.from_file(
-        str(DEFAULT_DATA_PATH / "tokenizer.json")
+        str(data_path / "tokenizer.json")
     )
 
     vocab_size = tokenizer.get_vocab_size()
 
     # Initialize datasets.
     train_dataset = DungeonDataset(
-        data_path=DEFAULT_DATA_PATH,
-        split_path=DEFAULT_SPLITS_PATH / "train.csv",
+        data_path=data_path,
+        split_path=splits_path / "train.csv",
         tokenizer=tokenizer,
     )
 
     val_dataset = DungeonDataset(
-        data_path=DEFAULT_DATA_PATH,
-        split_path=DEFAULT_SPLITS_PATH / "valid.csv",
+        data_path=data_path,
+        split_path=splits_path / "valid.csv",
         tokenizer=tokenizer,
     )
 

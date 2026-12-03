@@ -221,7 +221,17 @@ __marimo__/
 
 .vscode/
 
+# Generated datasets
 src/data/
+src/data_additional/
+src/data_expanded/
+
+src/evaluation/
+
 src/checkpoints/
+
+src/figures
+
 proposal_visualizer/
+
 src/test*.py

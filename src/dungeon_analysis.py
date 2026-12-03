@@ -35,6 +35,7 @@ def bfs(grid: np.ndarray, x: int, y: int,
 
     return component
 
+
 def detect_rooms(dungeon: Dungeon) -> list[Room]:
     grid = dungeon.grid
     eroded = np.full_like(grid, WALL)
@@ -73,6 +74,7 @@ def detect_rooms(dungeon: Dungeon) -> list[Room]:
 
     return rooms
 
+
 def average_room_size(rooms: list[Room]) -> float:
     if not rooms:
         return 0.0
@@ -101,5 +103,37 @@ def average_room_aspect_ratio(rooms: list[Room]) -> float:
         for room in rooms
     ]))
 
+
 def floor_ratio(dungeon: Dungeon) -> float:
     return float(np.mean(dungeon.grid == FLOOR))
+
+
+def is_connected(dungeon: Dungeon) -> bool:
+    grid = dungeon.grid
+
+    floor_positions = np.argwhere(grid == FLOOR)
+
+    if len(floor_positions) == 0:
+        return False
+
+    y, x = floor_positions[0]
+
+    component = bfs(
+        grid,
+        int(x),
+        int(y),
+        set(),
+    )
+
+    return len(component) == len(floor_positions)
+
+
+def has_valid_boundary(dungeon: Dungeon) -> bool:
+    grid = dungeon.grid
+
+    return bool(
+        np.all(grid[0, :] == WALL)
+        and np.all(grid[-1, :] == WALL)
+        and np.all(grid[:, 0] == WALL)
+        and np.all(grid[:, -1] == WALL)
+    )
