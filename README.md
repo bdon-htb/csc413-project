@@ -1,8 +1,139 @@
 # Text-to-Dungeon Generation Using Transformers
 
-For CSC413 — Neural Networks and Deep Learning, Fall 2026
+CSC413 — Neural Networks and Deep Learning, Fall 2026
 
-This project trains a decoder-only Transformer from scratch to generate 16×16 binary dungeon layouts conditioned on structured text descriptions. Training layouts are produced by binary space partitioning (BSP). The model generates wall and floor tokens autoregressively.
+This project investigates whether a decoder-only Transformer trained from scratch can generate coherent 16×16 binary dungeon layouts conditioned on structured textual descriptions. The model learns from synthetic layouts produced using binary space partitioning (BSP) and autoregressively generates wall and floor tiles. It is trained on consumer-grade hardware without pretrained language-model weights.
+
+## Model
+
+![Decoder-only Transformer architecture and autoregressive dungeon generation pipeline](src/figures/readme/model_architecture.png)
+
+A byte pair encoding (BPE) tokenizer encodes the text. The model receives `[BOS]`, description tokens, `[SIZE_16]`, `[START_MAP]`, and, during training, the ground-truth grid flattened in row-major order followed by `[MAP_END]`. Learned token and absolute positional embeddings are added before four decoder blocks. Each block contains four-head causal self-attention and a position-wise feed-forward network (256 → 1,024 → 256) with Gaussian Error Linear Unit (GELU) activation. Each sublayer is followed by dropout, a residual addition and layer normalization (post-normalization). The output projection maps each position to 97 vocabulary logits. At inference, only wall and floor logits are sampled at each of 256 steps; `[MAP_END]` is appended afterwards. The illustrated dungeon in the architecture figure is a procedural generator example, not a test prediction.
+
+### Parameter count
+
+| Component | Calculation | Parameters |
+| --- | --- | ---: |
+| Token embedding | 97 × 256 | 24,832 |
+| Position embedding | 1,280 × 256 | 327,680 |
+| Attention (4 blocks) | 4 × (4 × 256² + 4 × 256) | 1,052,672 |
+| Feed-forward networks (4 blocks) | 4 × (256 × 1,024 + 1,024 + 1,024 × 256 + 256) | 2,102,272 |
+| Layer normalization (8 layers) | 8 × (256 + 256) | 4,096 |
+| Output projection | 256 × 97 + 97 | 24,929 |
+| **Total** | | **3,536,481** |
+
+Attention includes the query, key, value and output projections and their biases. The two layer-normalization layers in each block have learned scale and bias. The embedding and output projection weights are not tied. Dropout and GELU have no trainable parameters.
+
+### Examples from the test set
+
+![Two actual held-out references alongside the recorded Transformer outputs: one satisfies all five properties, while the other contains only one of two requested rooms](src/figures/readme/test_examples.png)
+
+Both examples use the selected epoch-33 checkpoint and the recorded temperature-1.0, seed-42 test evaluation. White represents traversable floor and black represents walls. The reference maps were regenerated from the original held-out dataset using the commands below. Exact feature match does not require reproducing the reference map tile for tile.
+
+| | Successful example | Unsuccessful example |
+| --- | --- | --- |
+| Test result row (1-based, excluding header) | 1 | 70 |
+| Requested description | 4 rooms, low floor coverage, small rooms, square rooms, uniform room sizes | 2 rooms, low floor coverage, small rooms, square rooms, uniform room sizes |
+| Detected description | 4 rooms, low floor coverage, small rooms, square rooms, uniform room sizes | 1 room, low floor coverage, medium rooms, square rooms |
+| Feature accuracy | 5/5 (100%) | 2/5 (40%) |
+| Connectivity and boundary validity | Both valid | Both valid |
+
+The unsuccessful output contains one rectangular room and a dead-end corridor rather than two rooms. This illustrates why structural validity alone is insufficient to evaluate description adherence.
+
+## Data
+
+All data are synthetic; no external game assets or personal data are used. The generator adapts [RogueBasin's basic BSP dungeon generation algorithm](https://roguebasin.com/index.php/Basic_BSP_Dungeon_generation) to control room count through capacity-preserving partitions. It generates one to four rectangular rooms, each at least 4×4 tiles, with connecting corridors in a 16×16 binary grid. Requested room count is sampled uniformly before deduplication.
+
+We generated 1,000 layouts (seeds 42–1,041), removed 23 exact duplicates, and stratified the remaining layouts by room count using an approximately 80/10/10 training/validation/test split (seed 42). We then generated 9,000 more layouts (seeds 1,042–10,041), removed 915 duplicates against all existing and previously accepted maps, and added the remaining 8,085 only to training. The original held-out splits remain fixed. No rotations, reflections or other data augmentation were applied; exact deduplication does not remove transformed equivalents.
+
+| Subset | Initial layouts | Expanded layouts |
+| --- | ---: | ---: |
+| Training | 780 | 8,865 |
+| Validation | 96 | 96 |
+| Test | 101 | 101 |
+| Total | 977 | 9,062 |
+
+### Summary statistics
+
+| Room count | Initial training | Expanded training | Validation | Test |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 184 | 1,513 | 23 | 23 |
+| 2 | 190 | 2,436 | 23 | 25 |
+| 3 | 204 | 2,474 | 25 | 27 |
+| 4 | 202 | 2,442 | 25 | 26 |
+| Mean floor coverage | 38.51% | 37.63% | 38.06% | 36.62% |
+| Distinct structured descriptions | 67 | 88 | 45 | 49 |
+
+The initial 1,000 layouts (before deduplication) have mean floor coverage 38.54%, mean per-layout room area 47.25 tiles and mean per-layout room aspect ratio 1.60. Room-count detection correctly identifies all 1,000 generator room counts, although the detector can fail on irregular generated rooms or wide corridors.
+
+Descriptions are derived from geometry rather than generator metadata. A 3×3 morphological erosion removes narrow corridors, four-connected breadth-first search (BFS) finds components, and each bounding box is expanded by one tile on each side to estimate the original room. Room count, floor coverage, mean area, mean longer-to-shorter side ratio, and room-area coefficient of variation are converted into structured descriptions. The variation feature is omitted for single-room layouts.
+
+| Property | Category thresholds |
+| --- | --- |
+| Floor coverage | Low < 0.35; moderate 0.35–<0.43; high ≥ 0.43 |
+| Mean room area | Small < 28; medium 28–<45; large ≥ 45 tiles |
+| Mean aspect ratio | Square < 1.33; moderately elongated 1.33–<1.67; elongated ≥ 1.67 |
+| Room-area coefficient of variation | Uniform < 0.25; varied ≥ 0.25 |
+
+The thresholds were chosen using the initial dataset before splitting; the three-way thresholds approximate its 33rd and 67th percentiles. The BPE tokenizer is trained on initial training descriptions only (target vocabulary 256, minimum merge frequency 2, actual vocabulary 97 including special tokens). Text and row-major tile tokens are combined, right-padded within batches, and shifted by one position for next-token prediction.
+
+## Training and hyperparameter selection
+
+![Training and validation cross-entropy over 100 epochs on the expanded dataset; lowest validation loss occurs at epoch 33](src/figures/readme/training_curve.png)
+
+Training uses teacher forcing, categorical cross-entropy (only the 256 tile targets and `[MAP_END]` contribute), AdamW, learning rate 0.0003, weight decay 0.01, batch size 8, dropout 0.1, gradient clipping at norm 1.0, and seed 42. The model has four decoder blocks, four heads, 256-dimensional embeddings, 1,024-dimensional feed-forward hidden layers, and a maximum context of 1,280 tokens. All models were trained locally on an NVIDIA GeForce RTX 3050 Laptop GPU (4 GB dedicated memory).
+
+| Training samples | Epoch budget | Best epoch | Minimum validation loss | Validation connectivity | Mean feature accuracy | Exact match |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 780 | 20 | 20 | 0.0762 | 70.8% | 56.8% | 11.5% |
+| 780 | 100 | 28 | 0.0730 | 66.7% | 63.2% | 17.7% |
+| 8,865 | 20 | 19 | 0.0536 | 95.8% | 77.7% | 31.3% |
+| 8,865 | 100 | 33 | 0.0507 | 96.9% | 82.9% | 44.8% |
+
+The expanded 100-epoch run has the lowest validation loss, with its best checkpoint at epoch 33. Both extended runs overfit after their best epochs. Dataset size and epoch budget were varied while the other training hyperparameters were fixed; no systematic architecture or learning-rate search was conducted. Dataset size also changes the number of optimizer updates per epoch.
+
+Sampling temperature was compared on the validation set using the selected checkpoint:
+
+| Temperature | Mean feature accuracy | Exact match | Diversity |
+| ---: | ---: | ---: | ---: |
+| 0 (greedy) | 69.1% | 26.0% | 46.9% |
+| 0.5 | 79.3% | 39.6% | 99.0% |
+| 0.75 | 80.9% | 41.7% | 100% |
+| 1.0 | 82.9% | 44.8% | 100% |
+| 1.25 | 78.1% | 41.7% | 100% |
+
+Temperature 1.0 provides the highest recorded mean feature and exact match accuracies in this comparison while preserving exact-layout diversity; it is used for the final test evaluation. These are single-seed measurements, not estimates of statistical uncertainty.
+
+## Results
+
+Structural validity is measured by connectivity (one nonempty four-connected floor component) and boundary validity (all perimeter tiles are walls). Description adherence is measured by per-feature accuracy, mean per-layout fraction of requested features matched, exact match (all requested features matched), and room-count mean absolute error (MAE). Diversity is the fraction of exact unique layouts; conditional diversity averages that fraction over repeated prompt groups, excluding singletons. Room-size variation accuracy is computed only for prompts requesting it.
+
+The comparison uses one generated layout per test entry, at temperature 1.0 for the Transformer and seed 42 for all methods. Unconditional BSP samples a random room count; conditioned BSP uses the requested room count but does not explicitly target the other four properties.
+
+| Metric (101 test layouts) | Random BSP | Conditioned BSP | Transformer |
+| --- | ---: | ---: | ---: |
+| Connectivity | 100% | 100% | 100% |
+| Boundary validity | 100% | 100% | 100% |
+| Room count MAE | 1.1485 | 0.0000 | 0.0495 |
+| Room count accuracy | 23.8% | 100% | 95.0% |
+| Floor coverage accuracy | 39.6% | 50.5% | 79.2% |
+| Room area accuracy | 32.7% | 64.4% | 85.1% |
+| Aspect ratio accuracy | 38.6% | 50.5% | 67.3% |
+| Room size variation accuracy | 39.7% | 59.0% | 75.6% |
+| Mean feature accuracy | 34.9% | 65.1% | 80.9% |
+| Exact match | 1.0% | 11.9% | 40.6% |
+| Diversity | 100% | 100% | 100% |
+| Conditional diversity | 100% | 100% | 100% |
+
+The model performs reasonably for this task: every test output is connected and has an intact boundary without explicitly enforcing either property, 96/101 outputs match the requested room count, and the five room-count errors differ by only one room. It matches all requested features in 41/101 cases. On validation, shuffling complete conditioning descriptions and evaluating against the original descriptions reduces mean feature accuracy from 82.9% to 32.1% and exact match from 44.8% to 1.0%. This provides evidence that the model uses the conditioning text rather than simply learning the overall distribution of BSP layouts.
+
+The model outperforms both baselines in overall description adherence, although the conditioned baseline guarantees room count by construction and neither BSP baseline is optimized to satisfy all five features. BSP also guarantees structural validity and is much faster in the recorded implementations (about 0.6 seconds for 101 layouts versus 80.3 seconds for the Transformer). These timings are not a controlled performance benchmark. Aspect ratio remains comparatively difficult to match. The model can also produce wider corridors or irregular rooms that confuse the erosion-based detector.
+
+## Limitations and ethical considerations
+
+The model is trained only on 16×16 BSP layouts and fixed-format descriptions. It does not establish unrestricted natural-language generation, generalization to other dungeon algorithms or sizes, or novelty relative to training layouts. Single-seed experiments and unmatched optimizer-update budgets limit the interpretation of training comparisons. The initial dataset was used to set feature thresholds before splitting, and the initial model was preliminarily evaluated on the test split; the subsequent comparisons and checkpoint selection used validation.
+
+Although the synthetic dataset avoids collection of personal information and copying existing game assets, the system could be used to automatically publish levels without human review. Invalid, misleadingly labelled or unenjoyable layouts could undermine the player experience or be unsuitable for accessibility needs. Generated levels should therefore be checked and playtested before release rather than treated as a substitute for human level design. Training and inference are feasible on consumer hardware, but energy consumption and environmental impact were not measured.
 
 ## Quick start (no training required)
 
@@ -143,6 +274,13 @@ python visualize.py compare --input evaluation/procedural_random_test/summary.cs
 ```
 
 The recorded results use 16×16 BSP-style layouts and structured descriptions. The procedural conditioned baseline controls room count only. The experiments use one sampling seed; measured connectivity is not a guarantee of valid generation.
+
+## Author contributions
+
+This project was completed individually by Brandon Phillips,
+who was responsible for all aspects of the project, including
+dataset generation and preprocessing, model implementation,
+training, experimental design, evaluation, and documentation.
 
 ## AI disclosure
 
